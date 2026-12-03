@@ -9,7 +9,7 @@ function dateLabel(s){if(!s)return "";return new Date(s+"T12:00:00").toLocaleDat
 function navigate(page){
  document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id==="page-"+page));
  document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t.dataset.page===page));
- if(page==="dashboard")renderDashboard();if(page==="history")renderHistory();if(page==="prices")renderPrices();
+ if(page==="dashboard")renderDashboard();if(page==="history")renderHistory();if(page==="labour")renderLabour();if(page==="prices")renderPrices();
  window.scrollTo({top:0,behavior:"smooth"});
 }
 async function refreshLogs(){logsCache=await DB.allLogs();logsCache.sort((a,b)=>b.date.localeCompare(a.date));}
@@ -70,9 +70,25 @@ async function updateBackupInfo(){
  const saved=logsCache.reduce((a,x)=>Math.max(a,Date.parse(x.updatedAt||x.createdAt||0)||0),0);
  $("lastSaved").textContent=saved?new Date(saved).toLocaleString():"No records yet";
 }
+
+function mondayISO(){const d=new Date();const day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function clearLabourForm(){$("labourForm").reset();$("labourId").value="";$("labourWeek").value=mondayISO();$("labourMessage").textContent="";}
+async function renderLabour(){const rows=await DB.allLabour();rows.sort((a,b)=>b.week.localeCompare(a.week)||a.name.localeCompare(b.name));$("labourList").innerHTML=rows.length?rows.map(x=>`<article class="entry-card"><div class="entry-top"><div><div class="entry-date">Week of ${dateLabel(x.week)}</div><div class="entry-meta"><strong>${escapeHTML(x.name)}</strong><br>${fmt(x.trees)} trees tapped · Salary ${money(x.salary)}</div></div></div><div class="entry-actions"><button class="link-btn" data-labour-edit="${x.id}">Edit</button><button class="link-btn delete-btn" data-labour-delete="${x.id}">Delete</button></div></article>`).join(""):'<div class="empty-card">No labour records yet. Add the first weekly record.</div>';}
+async function createEstateWorkbookBlob(){
+ if(!window.XLSX)throw new Error("Excel support has not loaded. Check your internet connection and reload the app.");
+ const data=await DB.exportAll();
+ const rows=[["Record type","Date / week starting","Labour name","Trees tapped","Latex collected (kg)","Weather","Rate per kg (₹)","Sale value (₹)","Amount received (₹)","Balance due (₹)","Payment method","Salary per week (₹)","Notes"]];
+ data.logs.sort((a,b)=>a.date.localeCompare(b.date)).forEach(x=>rows.push(["Daily tapping",x.date,"",x.trees,x.latexKg,x.weather||"",x.rate||0,(Number(x.rate)||0)*(Number(x.latexKg)||0),x.paid||0,Math.max(0,(Number(x.rate)||0)*(Number(x.latexKg)||0)-(Number(x.paid)||0)),x.paymentMethod||"","",x.notes||""]));
+ (data.labour||[]).sort((a,b)=>a.week.localeCompare(b.week)||a.name.localeCompare(b.name)).forEach(x=>rows.push(["Weekly labour",x.week,x.name,x.trees,"","","","","","","",x.salary,""]));
+ const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:18},{wch:18},{wch:22},{wch:14},{wch:22},{wch:14},{wch:18},{wch:18},{wch:20},{wch:18},{wch:18},{wch:22},{wch:36}];
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Farm Records");
+ return XLSX.write(wb,{bookType:"xlsx",type:"array"});
+}
+window.createEstateWorkbookBlob=createEstateWorkbookBlob;
+
 async function init(){
  $("todayLabel").textContent=new Date().toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"});
- $("logDate").value=todayISO();await refreshLogs();await renderDashboard();await renderPrices();await renderHistory();await updateBackupInfo();
+ $("logDate").value=todayISO();await refreshLogs();await renderDashboard();await renderPrices();await renderHistory();await renderLabour();await updateBackupInfo();
  document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.page)));
  document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>navigate(b.dataset.go)));
  $("latex").addEventListener("input",setPaymentCalc);$("rate").addEventListener("input",setPaymentCalc);$("paid").addEventListener("input",setPaymentCalc);
@@ -84,6 +100,11 @@ async function init(){
   await DB.putLog(log);$("formMessage").textContent="Saved on this iPhone.";toast("Daily log saved");clearForm();await afterSave();await updateBackupInfo();navigate("dashboard");
  });
  $("clearForm").addEventListener("click",clearForm);
+ clearLabourForm();
+ $("labourForm").addEventListener("submit",async e=>{e.preventDefault();const id=$("labourId").value||crypto.randomUUID();const old=await DB.getLabour(id);const item={id,week:$("labourWeek").value,name:$("labourName").value.trim(),trees:Number($("labourTrees").value),salary:Number($("labourSalary").value),createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};await DB.putLabour(item);$("labourMessage").textContent="Saved on this iPhone.";toast("Labour record saved");clearLabourForm();await renderLabour();scheduleBackup();});
+ $("clearLabour").addEventListener("click",clearLabourForm);
+ $("labourList").addEventListener("click",async e=>{const edit=e.target.closest("[data-labour-edit]"),del=e.target.closest("[data-labour-delete]");if(edit){const x=await DB.getLabour(edit.dataset.labourEdit);if(x){$("labourId").value=x.id;$("labourWeek").value=x.week;$("labourName").value=x.name;$("labourTrees").value=x.trees;$("labourSalary").value=x.salary;window.scrollTo({top:0,behavior:"smooth"});}}if(del&&confirm("Delete this weekly labour record?")){await DB.deleteLabour(del.dataset.labourDelete);await renderLabour();scheduleBackup();toast("Labour record deleted");}});
+ $("exportExcel").addEventListener("click",async()=>{try{const bytes=await createEstateWorkbookBlob();const blob=new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="MILLIL_ESTATE.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("Excel file exported");}catch(err){alert(err.message);}});
  $("historyMonth").addEventListener("change",renderHistory);$("clearFilter").addEventListener("click",()=>{$("historyMonth").value="";renderHistory();});
  $("historyList").addEventListener("click",async e=>{
   const edit=e.target.closest("[data-edit]"),del=e.target.closest("[data-delete]");
@@ -93,17 +114,18 @@ async function init(){
  $("priceList").addEventListener("change",savePrices);
  $("calcMaterial").addEventListener("change",async()=>{const p=await DB.getSetting("prices");$("calcPrice").value=p?.value?.[$("calcMaterial").value]||"";calcStock();});
  $("calcQty").addEventListener("input",calcStock);$("calcPrice").addEventListener("input",calcStock);
- $("connectDrive").addEventListener("click",async()=>{
-  const clientId=$("clientId").value.trim();await DB.putSetting("googleClientId",clientId);
+ $("connectDrive").addEventListener("click",()=>{
+  const clientId=$("clientId").value.trim();
   $("backupMessage").textContent="Opening Google sign-in…";
-  try{const ok=await DriveBackup.connect(clientId);if(ok){const stamp=await DriveBackup.upload();$("lastBackup").textContent=new Date(stamp).toLocaleString();toast("Google Drive backup complete");}}
-  catch(e){$("backupMessage").textContent=e.message;}
+  const connection=DriveBackup.connect(clientId);
+  DB.putSetting("googleClientId",clientId).catch(e=>console.error(e));
+  connection.then(async ok=>{if(ok){const stamp=await DriveBackup.upload();$("lastBackup").textContent=new Date(stamp).toLocaleString();toast("Google Drive backup complete");}}).catch(e=>{$("backupMessage").textContent=e.message;});
  });
  const storedClient=await DB.getSetting("googleClientId");if(storedClient?.value)$("clientId").value=storedClient.value;
  $("backupNow").addEventListener("click",async()=>{try{const stamp=await DriveBackup.upload();$("lastBackup").textContent=new Date(stamp).toLocaleString();DriveBackup.setMessage("Backup uploaded successfully.");toast("Backup complete");}catch(e){DriveBackup.setMessage(e.message);}});
  $("exportBackup").addEventListener("click",async()=>{
   const data=await DB.exportAll(),blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="rubber-inventory-backup-"+todayISO()+".json";a.click();URL.revokeObjectURL(url);toast("Backup file exported");
+  a.href=url;a.download="millil-estate-recovery-"+todayISO()+".json";a.click();URL.revokeObjectURL(url);toast("Backup file exported");
  });
  $("importBackup").addEventListener("change",async e=>{
   const file=e.target.files[0];if(!file)return;

@@ -6,16 +6,16 @@
   <meta name="theme-color" content="#173f32">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Rubber Log">
-  <meta name="description" content="Private rubber tapping log, price board and local backup.">
+  <meta name="apple-mobile-web-app-title" content="MILLIL ESTATE">
+  <meta name="description" content="MILLIL ESTATE rubber tapping, labour and payment records.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="styles.css">
-  <title>Rubber Log</title>
+  <title>MILLIL ESTATE</title>
 </head>
 <body>
 <header class="topbar">
-  <div><div class="eyebrow">RUBBER ESTATE</div><h1>Rubber Log</h1></div>
+  <div><div class="eyebrow">ESTATE MANAGEMENT</div><h1>MILLIL ESTATE</h1></div>
   <div class="today-chip" id="todayLabel"></div>
 </header>
 <main>
@@ -71,6 +71,23 @@
     <div id="historyList" class="history-list"></div>
   </section>
 
+  <section id="page-labour" class="page">
+    <div class="page-intro"><p class="eyebrow">WEEKLY WORK RECORDS</p><h2>Labour details</h2><p class="muted">Record each labourer's weekly tapping work and salary.</p></div>
+    <form id="labourForm" class="panel">
+      <input type="hidden" id="labourId">
+      <label>Week starting<input id="labourWeek" type="date" required></label>
+      <label>Labour name<input id="labourName" type="text" maxlength="80" placeholder="Enter labour name" required></label>
+      <div class="form-grid">
+        <label>No. of trees tapped<input id="labourTrees" type="number" min="0" step="1" inputmode="numeric" placeholder="0" required></label>
+        <label>Salary per week (₹)<input id="labourSalary" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" required></label>
+      </div>
+      <div class="form-actions"><button type="button" class="secondary" id="clearLabour">Clear</button><button class="primary" type="submit">Save labour record</button></div>
+      <p id="labourMessage" class="form-message" role="status"></p>
+    </form>
+    <div class="section-heading"><h3>Weekly labour history</h3></div>
+    <div id="labourList" class="history-list"></div>
+  </section>
+
   <section id="page-prices" class="page">
     <div class="page-intro"><p class="eyebrow">MARKET REFERENCE</p><h2>Price board</h2><p class="muted">Enter indicative local prices. These are not live market quotes.</p></div>
     <div class="price-list" id="priceList"></div>
@@ -117,7 +134,8 @@
     <div class="panel">
       <h3>Local backup file</h3>
       <p class="muted small">Export a copy to the Files app or another safe location. This is useful even when Drive is connected.</p>
-      <button class="secondary full" id="exportBackup">Export backup (.json)</button>
+      <button class="primary full" id="exportExcel">Export Excel (.xlsx)</button>
+      <button class="secondary full spaced" id="exportBackup">Export recovery backup (.json)</button>
       <label class="file-label">Restore from backup<input id="importBackup" type="file" accept="application/json,.json"></label>
       <p class="footnote warning-text">Restoring replaces the records currently on this phone. Export a backup first if you want to keep the current data.</p>
     </div>
@@ -134,12 +152,14 @@
   <button class="tab active" data-page="dashboard"><span>⌂</span><small>Home</small></button>
   <button class="tab" data-page="log"><span>＋</span><small>Daily log</small></button>
   <button class="tab" data-page="history"><span>▤</span><small>History</small></button>
-  <button class="tab" data-page="prices"><span>₹</span><small>Prices</small></button>
+  <button class="tab" data-page="labour"><span>♙</span><small>Labour</small></button>
+    <button class="tab" data-page="prices"><span>₹</span><small>Prices</small></button>
   <button class="tab" data-page="guide"><span>☷</span><small>Guide</small></button>
   <button class="tab" data-page="settings"><span>⚙</span><small>Backup</small></button>
 </nav>
 <div id="toast" class="toast" role="status"></div>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="db.js"></script>
 <script src="drive.js"></script>
 <script src="app.js"></script>
