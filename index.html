@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#173f32">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Rubber Log">
+  <meta name="description" content="Private rubber tapping log, price board and local backup.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>Rubber Log</title>
+</head>
+<body>
+<header class="topbar">
+  <div><div class="eyebrow">RUBBER ESTATE</div><h1>Rubber Log</h1></div>
+  <div class="today-chip" id="todayLabel"></div>
+</header>
+<main>
+  <section id="page-dashboard" class="page active">
+    <div class="welcome"><div><p class="eyebrow">YOUR OVERVIEW</p><h2>Dashboard</h2><p class="muted">A clear view of your tapping records.</p></div><span class="leaf">◈</span></div>
+    <div class="section-heading"><h3>Today</h3><span id="todayDate" class="muted small"></span></div>
+    <div class="stat-grid">
+      <article class="stat-card"><span class="stat-icon">♧</span><span class="stat-label">Trees tapped</span><strong id="todayTrees">0</strong></article>
+      <article class="stat-card"><span class="stat-icon">◉</span><span class="stat-label">Latex collected</span><strong><span id="todayLatex">0</span><small> kg</small></strong></article>
+    </div>
+    <div class="section-heading"><h3>This month</h3><span id="monthLabel" class="muted small"></span></div>
+    <div class="stat-grid">
+      <article class="stat-card"><span class="stat-icon">▦</span><span class="stat-label">Tapping days</span><strong id="monthDays">0</strong></article>
+      <article class="stat-card"><span class="stat-icon">♧</span><span class="stat-label">Trees tapped</span><strong id="monthTrees">0</strong></article>
+      <article class="stat-card"><span class="stat-icon">◉</span><span class="stat-label">Latex collected</span><strong><span id="monthLatex">0</span><small> kg</small></strong></article>
+      <article class="stat-card"><span class="stat-icon">↗</span><span class="stat-label">Average / tapping day</span><strong><span id="monthAverage">0</span><small> kg</small></strong></article>
+    </div>
+    <div class="section-heading"><h3>Latest entry</h3><button class="text-btn" data-go="history">View history</button></div>
+    <div id="latestEntry" class="empty-card">No tapping records yet. Add your first daily log.</div>
+    <button class="primary full" data-go="log">＋ Add daily log</button>
+  </section>
+
+  <section id="page-log" class="page">
+    <div class="page-intro"><p class="eyebrow">RECORD YOUR TAPPING</p><h2 id="logHeading">Daily log</h2><p class="muted">One record for each tapping day.</p></div>
+    <form id="logForm" class="panel">
+      <input type="hidden" id="entryId">
+      <label>Date<input id="logDate" type="date" required></label>
+      <div class="form-grid">
+        <label>Trees tapped<input id="trees" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 150" required></label>
+        <label>Latex collected (kg)<input id="latex" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 12.5" required></label>
+      </div>
+      <label>Weather
+        <select id="weather"><option value="">Select weather</option><option>Sunny</option><option>Cloudy</option><option>Light rain</option><option>Rain</option><option>Overcast</option><option>Other</option></select>
+      </label>
+      <div class="subsection">
+        <h3>Latex payment <span class="optional">Optional</span></h3>
+        <p class="muted small">If this latex was sold, record the rate and payment.</p>
+        <label>Rate per kg (₹)<input id="rate" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 200"></label>
+        <div class="calculation"><span>Calculated total</span><strong id="paymentTotal">₹0.00</strong></div>
+        <label>Amount received (₹)<input id="paid" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+        <div class="payment-summary"><span>Balance due</span><strong id="balanceDue">₹0.00</strong></div>
+        <label>Payment method<select id="paymentMethod"><option value="">Not specified</option><option>Cash</option><option>Bank transfer</option><option>UPI</option><option>Other</option></select></label>
+      </div>
+      <label>Notes<textarea id="notes" rows="3" placeholder="Anything worth remembering…"></textarea></label>
+      <div class="form-actions"><button type="button" class="secondary" id="clearForm">Clear</button><button class="primary" type="submit">Save record</button></div>
+      <p id="formMessage" class="form-message" role="status"></p>
+    </form>
+  </section>
+
+  <section id="page-history" class="page">
+    <div class="page-intro"><p class="eyebrow">YOUR RECORDS</p><h2>History</h2><p class="muted">Saved privately on this iPhone.</p></div>
+    <div class="filter-row"><input id="historyMonth" type="month" aria-label="Filter by month"><button class="secondary compact" id="clearFilter">All dates</button></div>
+    <div id="historyList" class="history-list"></div>
+  </section>
+
+  <section id="page-prices" class="page">
+    <div class="page-intro"><p class="eyebrow">MARKET REFERENCE</p><h2>Price board</h2><p class="muted">Enter indicative local prices. These are not live market quotes.</p></div>
+    <div class="price-list" id="priceList"></div>
+    <div class="panel">
+      <h3>Stock-value calculator</h3>
+      <p class="muted small">Estimate the value of your stock using a price per kg.</p>
+      <label>Material<select id="calcMaterial"><option>RSS 4</option><option>RSS 5</option><option>ISNR 20</option><option>Latex 60%</option></select></label>
+      <div class="form-grid">
+        <label>Quantity (kg)<input id="calcQty" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0"></label>
+        <label>Price per kg (₹)<input id="calcPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Enter price"></label>
+      </div>
+      <div class="value-result"><span>Estimated stock value</span><strong id="stockValue">₹0.00</strong></div>
+    </div>
+    <p class="footnote">Prices are manually maintained in this version. Confirm actual buying rates with your local dealer or a trusted market source before making decisions.</p>
+  </section>
+
+  <section id="page-guide" class="page">
+    <div class="page-intro"><p class="eyebrow">FIELD REFERENCE</p><h2>Tapping guide</h2><p class="muted">Quick reminders for the tapping routine specified for this app.</p></div>
+    <div class="guide-list">
+      <article class="guide-card"><span class="guide-number">01</span><div><h3>S/2 d3 system</h3><p>Half-spiral tapping, with tapping on alternate days (approximately three tapping days per week). Follow the estate's assigned tapping schedule.</p></div></article>
+      <article class="guide-card"><span class="guide-number">02</span><div><h3>30° cut</h3><p>Maintain the intended downward slope of about 30° so latex can flow along the tapping cut toward the collection point.</p></div></article>
+      <article class="guide-card"><span class="guide-number">03</span><div><h3>About 1 mm depth</h3><p>Use a shallow, controlled cut close to the cambium without damaging it. Avoid cutting too deeply.</p></div></article>
+      <article class="guide-card"><span class="guide-number">04</span><div><h3>Early-morning tapping</h3><p>Tap early in the morning according to local conditions and the estate's routine. Avoid tapping when conditions make the work unsafe or unsuitable.</p></div></article>
+      <article class="guide-card"><span class="guide-number">05</span><div><h3>Bark use and panel care</h3><p>Keep cuts even and controlled, minimise bark consumption, maintain the tapping panel, and follow local agricultural guidance for panel renewal and rest.</p></div></article>
+    </div>
+    <p class="footnote">This is a quick reminder, not a substitute for training from a qualified rubber extension officer. Tapping depth, angle and schedule can vary with clone, tree age, panel and local recommendations.</p>
+  </section>
+
+  <section id="page-settings" class="page">
+    <div class="page-intro"><p class="eyebrow">YOUR DATA</p><h2>Backup & settings</h2><p class="muted">Your records live on this iPhone. Keep a second copy safe.</p></div>
+    <div class="backup-card">
+      <div class="drive-mark">G</div><div class="backup-copy"><h3>Google Drive backup</h3><p id="driveStatus" class="muted small">Not connected</p></div>
+      <span class="status-dot" id="driveDot"></span>
+    </div>
+    <div class="panel">
+      <h3>Connect Google Drive</h3>
+      <p class="muted small">Connect your Google account to save a backup file in Drive. Google sign-in needs an internet connection.</p>
+      <label>Google OAuth Client ID<input id="clientId" type="text" placeholder="Paste your Web application Client ID"></label>
+      <button class="primary full" id="connectDrive">Connect Google Drive</button>
+      <button class="secondary full spaced" id="backupNow">Back up now</button>
+      <p id="backupMessage" class="form-message" role="status"></p>
+      <p class="footnote">This starter app uses Google's browser sign-in token flow. Google may ask you to reconnect after an access token expires. Automatic backup runs after saves and when the app is reopened or reconnects to the internet while authorised.</p>
+    </div>
+    <div class="panel">
+      <h3>Local backup file</h3>
+      <p class="muted small">Export a copy to the Files app or another safe location. This is useful even when Drive is connected.</p>
+      <button class="secondary full" id="exportBackup">Export backup (.json)</button>
+      <label class="file-label">Restore from backup<input id="importBackup" type="file" accept="application/json,.json"></label>
+      <p class="footnote warning-text">Restoring replaces the records currently on this phone. Export a backup first if you want to keep the current data.</p>
+    </div>
+    <div class="panel">
+      <h3>App information</h3>
+      <div class="info-row"><span>Storage</span><strong>IndexedDB on this iPhone</strong></div>
+      <div class="info-row"><span>Last local save</span><strong id="lastSaved">No records yet</strong></div>
+      <div class="info-row"><span>Last Drive backup</span><strong id="lastBackup">Not backed up</strong></div>
+      <p class="footnote">Do not clear Safari website data or delete the app unless you have a recent backup. iPhone storage may be removed by the user or browser, so backups matter.</p>
+    </div>
+  </section>
+</main>
+<nav class="tabbar" aria-label="Main navigation">
+  <button class="tab active" data-page="dashboard"><span>⌂</span><small>Home</small></button>
+  <button class="tab" data-page="log"><span>＋</span><small>Daily log</small></button>
+  <button class="tab" data-page="history"><span>▤</span><small>History</small></button>
+  <button class="tab" data-page="prices"><span>₹</span><small>Prices</small></button>
+  <button class="tab" data-page="guide"><span>☷</span><small>Guide</small></button>
+  <button class="tab" data-page="settings"><span>⚙</span><small>Backup</small></button>
+</nav>
+<div id="toast" class="toast" role="status"></div>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="db.js"></script>
+<script src="drive.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
