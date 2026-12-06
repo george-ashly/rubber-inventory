@@ -6,7 +6,7 @@ FEATURES
 - Daily tapping log: date, trees tapped, latex collected, weather and notes.
 - Latex payment tracking: rate per kg, sale value, amount received and balance.
 - Dashboard and daily history.
-- Weekly labour records: week starting, labour name, number of trees tapped and salary per week.
+- Weekly labour records: week starting, labour name, number of days worked, daily salary and automatically calculated total salary (days × daily salary).
 - Editable indicative price board and stock value calculator.
 - One-sheet Excel export named MILLIL_ESTATE.xlsx, with daily tapping and weekly labour rows in the same worksheet (Farm Records).
 - Local JSON recovery export/import.

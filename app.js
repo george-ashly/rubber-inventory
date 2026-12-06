@@ -1,6 +1,7 @@
 const $=id=>document.getElementById(id);
 const money=n=>"₹"+(Number(n)||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const fmt=n=>(Number(n)||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+const latexQty=n=>{const kg=Number(n)||0;const barrels=kg/200;return kg>=200?`${fmt(barrels)} ${barrels===1?"barrel":"barrels"} (${fmt(kg)} kg)`:`${fmt(kg)} kg`;};
 const todayISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 let logsCache=[], backupTimer=null;
 const defaultPrices={"RSS 4":0,"RSS 5":0,"ISNR 20":0,"Latex 60%":0};
@@ -38,15 +39,19 @@ async function renderDashboard(){
  await refreshLogs();const today=todayISO(),month=today.slice(0,7);
  const t=logsCache.filter(x=>x.date===today),m=logsCache.filter(x=>x.date.startsWith(month));
  const sum=(arr,k)=>arr.reduce((a,x)=>a+(Number(x[k])||0),0);
- $("todayTrees").textContent=fmt(sum(t,"trees"));$("todayLatex").textContent=fmt(sum(t,"latexKg"));
- $("monthDays").textContent=m.length;$("monthTrees").textContent=fmt(sum(m,"trees"));$("monthLatex").textContent=fmt(sum(m,"latexKg"));
- $("monthAverage").textContent=fmt(m.length?sum(m,"latexKg")/m.length:0);
+ const pricesSetting=await DB.getSetting("prices"),latexRate=Number(pricesSetting?.value?.["Latex 60%"]||0);
+ const valueOf=x=>(Number(x.latexKg)||0)*(Number(x.rate)>0?Number(x.rate):latexRate);
+ const todayValue=t.reduce((a,x)=>a+valueOf(x),0),totalValue=logsCache.reduce((a,x)=>a+valueOf(x),0);
+ $("todayTrees").textContent=fmt(sum(t,"trees"));$("todayLatex").textContent=latexQty(sum(t,"latexKg"));
+ $("monthDays").textContent=m.length;$("monthTrees").textContent=fmt(sum(m,"trees"));$("monthLatex").textContent=latexQty(sum(m,"latexKg"));
+ $("monthAverage").textContent=latexQty(m.length?sum(m,"latexKg")/m.length:0);
+ $("todayStockValue").textContent=money(todayValue);$("totalStockValue").textContent=money(totalValue);
  $("todayDate").textContent=dateLabel(today);$("monthLabel").textContent=new Date().toLocaleDateString("en-IN",{month:"long",year:"numeric"});
  $("latestEntry").innerHTML=logsCache.length?entryHTML(logsCache[0],false):"No tapping records yet. Add your first daily log.";
 }
 function entryHTML(x,actions=true){
  const payment=(Number(x.rate)>0)?`<br>Sale value ${money(x.latexKg*x.rate)} · received ${money(x.paid||0)} · balance ${money(Math.max(0,x.latexKg*x.rate-(x.paid||0)))}`:"";
- return `<div class="entry-top"><div><div class="entry-date">${dateLabel(x.date)}</div><div class="entry-meta">${fmt(x.trees)} trees · ${fmt(x.latexKg)} kg latex${x.weather?" · "+escapeHTML(x.weather):""}${payment}${x.notes?"<br>"+escapeHTML(x.notes):""}</div></div><strong>${fmt(x.latexKg)} kg</strong></div>${actions?`<div class="entry-actions"><button class="link-btn" data-edit="${x.id}">Edit</button><button class="link-btn delete-btn" data-delete="${x.id}">Delete</button></div>`:""}`;
+ return `<div class="entry-top"><div><div class="entry-date">${dateLabel(x.date)}</div><div class="entry-meta">${fmt(x.trees)} trees · ${latexQty(x.latexKg)} latex${x.weather?" · "+escapeHTML(x.weather):""}${payment}${x.notes?"<br>"+escapeHTML(x.notes):""}</div></div><strong>${latexQty(x.latexKg)}</strong></div>${actions?`<div class="entry-actions"><button class="link-btn" data-edit="${x.id}">Edit</button><button class="link-btn delete-btn" data-delete="${x.id}">Delete</button></div>`:""}`;
 }
 function escapeHTML(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function renderHistory(){
@@ -62,7 +67,7 @@ async function renderPrices(){
 async function savePrices(){
  const obj={};document.querySelectorAll("[data-price]").forEach(el=>obj[el.dataset.price]=Number(el.value)||0);
  await DB.putSetting("prices",obj);if($("calcPrice")){$("calcPrice").value=obj[$("calcMaterial").value]||"";calcStock();}
- scheduleBackup();
+ scheduleBackup();await renderDashboard();
 }
 function calcStock(){$("stockValue").textContent=money((Number($("calcQty").value)||0)*(Number($("calcPrice").value)||0));}
 async function updateBackupInfo(){
@@ -72,15 +77,17 @@ async function updateBackupInfo(){
 }
 
 function mondayISO(){const d=new Date();const day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
-function clearLabourForm(){$("labourForm").reset();$("labourId").value="";$("labourWeek").value=mondayISO();$("labourMessage").textContent="";}
-async function renderLabour(){const rows=await DB.allLabour();rows.sort((a,b)=>b.week.localeCompare(a.week)||a.name.localeCompare(b.name));$("labourList").innerHTML=rows.length?rows.map(x=>`<article class="entry-card"><div class="entry-top"><div><div class="entry-date">Week of ${dateLabel(x.week)}</div><div class="entry-meta"><strong>${escapeHTML(x.name)}</strong><br>${fmt(x.trees)} trees tapped · Salary ${money(x.salary)}</div></div></div><div class="entry-actions"><button class="link-btn" data-labour-edit="${x.id}">Edit</button><button class="link-btn delete-btn" data-labour-delete="${x.id}">Delete</button></div></article>`).join(""):'<div class="empty-card">No labour records yet. Add the first weekly record.</div>';}
+function updateLabourSalary(){const days=Number($("labourDays").value)||0;const rate=Number($("labourDailySalary").value)||0;$("labourTotalSalary").value=(days*rate).toFixed(2);}
+function clearLabourForm(){$("labourForm").reset();$("labourId").value="";$("labourWeek").value=mondayISO();$("labourTotalSalary").value="0.00";$("labourMessage").textContent="";}
+async function renderLabour(){const rows=await DB.allLabour();rows.sort((a,b)=>b.week.localeCompare(a.week)||a.name.localeCompare(b.name));$("labourList").innerHTML=rows.length?rows.map(x=>{const details=Number.isFinite(Number(x.days))&&x.dailySalary!==undefined?`${fmt(x.days)} days × ${money(x.dailySalary)} per day<br><strong>Total salary: ${money(x.salary)}</strong>`:`Legacy record: ${fmt(x.trees)} trees tapped<br>Recorded weekly salary: ${money(x.salary)}`;return `<article class="entry-card"><div class="entry-top"><div><div class="entry-date">Week of ${dateLabel(x.week)}</div><div class="entry-meta"><strong>${escapeHTML(x.name)}</strong><br>${details}</div></div></div><div class="entry-actions"><button class="link-btn" data-labour-edit="${x.id}">Edit</button><button class="link-btn delete-btn" data-labour-delete="${x.id}">Delete</button></div></article>`;}).join(""):'<div class="empty-card">No labour records yet. Add the first weekly record.</div>'; }
 async function createEstateWorkbookBlob(){
  if(!window.XLSX)throw new Error("Excel support has not loaded. Check your internet connection and reload the app.");
  const data=await DB.exportAll();
- const rows=[["Record type","Date / week starting","Labour name","Trees tapped","Latex collected (kg)","Weather","Rate per kg (₹)","Sale value (₹)","Amount received (₹)","Balance due (₹)","Payment method","Salary per week (₹)","Notes"]];
- data.logs.sort((a,b)=>a.date.localeCompare(b.date)).forEach(x=>rows.push(["Daily tapping",x.date,"",x.trees,x.latexKg,x.weather||"",x.rate||0,(Number(x.rate)||0)*(Number(x.latexKg)||0),x.paid||0,Math.max(0,(Number(x.rate)||0)*(Number(x.latexKg)||0)-(Number(x.paid)||0)),x.paymentMethod||"","",x.notes||""]));
- (data.labour||[]).sort((a,b)=>a.week.localeCompare(b.week)||a.name.localeCompare(b.name)).forEach(x=>rows.push(["Weekly labour",x.week,x.name,x.trees,"","","","","","","",x.salary,""]));
- const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:18},{wch:18},{wch:22},{wch:14},{wch:22},{wch:14},{wch:18},{wch:18},{wch:20},{wch:18},{wch:18},{wch:22},{wch:36}];
+ const priceSetting=(data.settings||[]).find(x=>x.key==="prices"),boardLatexRate=Number(priceSetting?.value?.["Latex 60%"]||0);
+ const rows=[["Record type","Date / week starting","Labour name","Trees tapped","Days worked","Latex collected (kg)","Weather","Rate per kg (₹)","Sale value (₹)","Estimated stock value (₹)","Amount received (₹)","Balance due (₹)","Payment method","Daily salary (₹)","Total labour salary (₹)","Notes"]];
+ data.logs.sort((a,b)=>a.date.localeCompare(b.date)).forEach(x=>rows.push(["Daily tapping",x.date,"",x.trees,"",x.latexKg,x.weather||"",x.rate||0,(Number(x.rate)||0)*(Number(x.latexKg)||0),(Number(x.latexKg)||0)*(Number(x.rate)>0?Number(x.rate):boardLatexRate),x.paid||0,Math.max(0,(Number(x.rate)||0)*(Number(x.latexKg)||0)-(Number(x.paid)||0)),x.paymentMethod||"","","",x.notes||""]));
+ (data.labour||[]).sort((a,b)=>a.week.localeCompare(b.week)||a.name.localeCompare(b.name)).forEach(x=>rows.push(["Weekly labour",x.week,x.name,"",x.days??"","","","","","","","","",x.dailySalary??"",x.salary,""]));
+ const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:18},{wch:18},{wch:22},{wch:14},{wch:14},{wch:22},{wch:14},{wch:18},{wch:18},{wch:24},{wch:20},{wch:18},{wch:18},{wch:18},{wch:24},{wch:36}];
  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Farm Records");
  return XLSX.write(wb,{bookType:"xlsx",type:"array"});
 }
@@ -101,9 +108,10 @@ async function init(){
  });
  $("clearForm").addEventListener("click",clearForm);
  clearLabourForm();
- $("labourForm").addEventListener("submit",async e=>{e.preventDefault();const id=$("labourId").value||crypto.randomUUID();const old=await DB.getLabour(id);const item={id,week:$("labourWeek").value,name:$("labourName").value.trim(),trees:Number($("labourTrees").value),salary:Number($("labourSalary").value),createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};await DB.putLabour(item);$("labourMessage").textContent="Saved on this iPhone.";toast("Labour record saved");clearLabourForm();await renderLabour();scheduleBackup();});
+ $("labourDays").addEventListener("input",updateLabourSalary);$("labourDailySalary").addEventListener("input",updateLabourSalary);
+ $("labourForm").addEventListener("submit",async e=>{e.preventDefault();const id=$("labourId").value||crypto.randomUUID();const old=await DB.getLabour(id);const days=Number($("labourDays").value),dailySalary=Number($("labourDailySalary").value),salary=Number((days*dailySalary).toFixed(2));const item={id,week:$("labourWeek").value,name:$("labourName").value.trim(),days,dailySalary,salary,createdAt:old?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()};await DB.putLabour(item);$("labourMessage").textContent="Saved on this iPhone.";toast("Labour record saved");clearLabourForm();await renderLabour();scheduleBackup();});
  $("clearLabour").addEventListener("click",clearLabourForm);
- $("labourList").addEventListener("click",async e=>{const edit=e.target.closest("[data-labour-edit]"),del=e.target.closest("[data-labour-delete]");if(edit){const x=await DB.getLabour(edit.dataset.labourEdit);if(x){$("labourId").value=x.id;$("labourWeek").value=x.week;$("labourName").value=x.name;$("labourTrees").value=x.trees;$("labourSalary").value=x.salary;window.scrollTo({top:0,behavior:"smooth"});}}if(del&&confirm("Delete this weekly labour record?")){await DB.deleteLabour(del.dataset.labourDelete);await renderLabour();scheduleBackup();toast("Labour record deleted");}});
+ $("labourList").addEventListener("click",async e=>{const edit=e.target.closest("[data-labour-edit]"),del=e.target.closest("[data-labour-delete]");if(edit){const x=await DB.getLabour(edit.dataset.labourEdit);if(x){$("labourId").value=x.id;$("labourWeek").value=x.week;$("labourName").value=x.name;$("labourDays").value=x.days??"";$("labourDailySalary").value=x.dailySalary??"";updateLabourSalary();window.scrollTo({top:0,behavior:"smooth"});}}if(del&&confirm("Delete this weekly labour record?")){await DB.deleteLabour(del.dataset.labourDelete);await renderLabour();scheduleBackup();toast("Labour record deleted");}});
  $("exportExcel").addEventListener("click",async()=>{try{const bytes=await createEstateWorkbookBlob();const blob=new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="MILLIL_ESTATE.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast("Excel file exported");}catch(err){alert(err.message);}});
  $("historyMonth").addEventListener("change",renderHistory);$("clearFilter").addEventListener("click",()=>{$("historyMonth").value="";renderHistory();});
  $("historyList").addEventListener("click",async e=>{
